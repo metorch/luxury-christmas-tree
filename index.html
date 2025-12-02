@@ -1,0 +1,1983 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>奢华 3D 圣诞树 - 手势控制版</title>
+    
+    <!-- 样式设计：黑金风格 -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Noto+Sans+SC:wght@300;400&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #000000; /* CSS 背景降级为纯黑，由 WebGL 接管 */
+            font-family: 'Noto Sans SC', sans-serif;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent; /* 移除移动端点击高亮 */
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        
+        /* UI 覆盖层 */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            display: none; /* 默认隐藏，登录后显示 */
+            opacity: 0;
+            transition: opacity 1s ease;
+        }
+
+        /* 顶部中央标题区 */
+        .title-container {
+            position: absolute;
+            top: 20px;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            pointer-events: auto;
+            z-index: 20;
+            display: flex;
+            justify-content: center;
+        }
+
+        h1 {
+            font-family: 'Cinzel', serif;
+            color: #FFD700; /* 金色 */
+            margin: 0;
+            font-size: 3rem; 
+            text-shadow: 0 0 15px rgba(255, 215, 0, 0.6);
+            letter-spacing: 4px;
+            cursor: text;
+            display: inline-block;
+            border-bottom: 1px dashed rgba(255, 215, 0, 0.3); /* 编辑提示线 */
+            padding-bottom: 5px;
+            transition: all 0.3s ease;
+            outline: none;
+            white-space: nowrap; /* 防止换行 */
+        }
+
+        h1:hover, h1:focus {
+            border-bottom: 1px solid rgba(255, 215, 0, 0.8);
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.8);
+        }
+
+        /* 左侧信息区 */
+        .info-panel {
+            position: absolute;
+            top: 100px; /* 避开大标题 */
+            left: 20px;
+            text-align: left;
+            pointer-events: auto;
+            z-index: 20;
+            transition: opacity 0.5s ease;
+        }
+
+        p.subtitle {
+            color: #a8d5ba;
+            margin: 5px 0 15px 0;
+            font-size: 0.9rem;
+            max-width: 300px;
+            line-height: 1.5;
+            text-shadow: 0 0 5px black;
+        }
+
+        /* 顶部右侧工具按钮区 */
+        .toolbar {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 40; /* 确保在最上层 */
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+        }
+
+        /* 左下角按钮组 */
+        .bottom-left-controls {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            display: flex;
+            gap: 15px;
+            z-index: 50;
+            pointer-events: auto;
+        }
+
+        /* 圆形按钮样式 */
+        .btn-circle {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            padding: 0;
+            font-size: 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        /* 右侧设置面板 */
+        .settings-panel {
+            position: absolute;
+            top: 70px; /* 在工具栏下方 */
+            right: 20px;
+            background: rgba(0, 10, 5, 0.7);
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            padding: 15px;
+            border-radius: 8px;
+            pointer-events: auto;
+            backdrop-filter: blur(8px);
+            width: 240px;
+            z-index: 30;
+            transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.4s ease;
+            transform-origin: top right;
+            max-height: 80vh; /* 防止太高溢出 */
+            overflow-y: auto;
+        }
+
+        .settings-panel.hidden {
+            transform: translateX(120%);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* 隐藏滚动条但保留功能 */
+        .settings-panel::-webkit-scrollbar {
+            width: 4px;
+        }
+        .settings-panel::-webkit-scrollbar-thumb {
+            background: rgba(255, 215, 0, 0.3);
+            border-radius: 2px;
+        }
+
+        .slider-group {
+            margin-bottom: 12px;
+        }
+        
+        .slider-group:last-child {
+            margin-bottom: 0;
+        }
+
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            color: #FFD700;
+            font-size: 0.8rem;
+            margin-bottom: 5px;
+            font-family: 'Noto Sans SC', sans-serif;
+        }
+
+        input[type=range] {
+            width: 100%;
+            -webkit-appearance: none;
+            background: rgba(255, 255, 255, 0.1);
+            height: 4px;
+            border-radius: 2px;
+            outline: none;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #FFD700;
+            cursor: pointer;
+            box-shadow: 0 0 5px rgba(255, 215, 0, 0.8);
+            border: 2px solid #000;
+        }
+
+        .btn {
+            background: rgba(0, 20, 10, 0.6);
+            border: 1px solid #FFD700;
+            color: #FFD700;
+            padding: 8px 16px;
+            font-family: 'Cinzel', serif;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            backdrop-filter: blur(5px);
+            border-radius: 2px;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .btn-upload {
+            padding: 10px 24px;
+            font-size: 1rem;
+        }
+
+        /* 小按钮样式 (用于设置面板内部) */
+        .btn-small {
+            font-size: 0.75rem; 
+            padding: 6px 10px;
+        }
+
+        .btn:hover, .btn.active {
+            background: #FFD700;
+            color: #001a0d;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.6);
+        }
+
+        #file-input {
+            display: none;
+        }
+
+        /* 手势反馈区 */
+        #gesture-feedback {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 240px; /* 初始宽度 */
+            height: auto; /* 高度由 JS 动态设置 */
+            min-height: 135px;
+            background: rgba(0, 0, 0, 0.5);
+            border: 2px solid #333;
+            border-radius: 8px;
+            overflow: hidden;
+            pointer-events: auto;
+            transition: opacity 0.5s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #webcam-video {
+            width: 100%;
+            height: 100%;
+            object-fit: fill; /* 配合容器调整 */
+            opacity: 0.3; /* 视频半透明 */
+            transform: scaleX(-1); /* 镜像 */
+            transition: opacity 0.3s ease;
+            display: block;
+        }
+
+        #gesture-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transform: scaleX(-1); /* 镜像 */
+        }
+
+        .status-text {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            color: white;
+            font-weight: bold;
+            text-shadow: 0 0 4px black;
+            z-index: 20;
+            font-size: 14px;
+        }
+
+        /* 摄像头顶部工具栏 */
+        .cam-toolbar {
+            position: absolute;
+            top: 5px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: flex-end;
+            padding-right: 5px;
+            box-sizing: border-box;
+            z-index: 30;
+        }
+
+        .cam-btn {
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid #FFD700;
+            color: #FFD700;
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            font-size: 14px;
+            margin-left: 5px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .cam-btn.active {
+            background: #FFD700;
+            color: #000;
+        }
+
+        /* 纯净模式样式 */
+        body.clean-mode .info-panel,
+        body.clean-mode .settings-panel,
+        body.clean-mode .toolbar,
+        body.clean-mode #btn-random-mode { 
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        body.clean-mode #btn-clean-mode {
+            background: rgba(255, 215, 0, 0.2);
+            color: #FFD700;
+            border-color: transparent;
+        }
+        
+        body.clean-mode #btn-clean-mode:hover {
+            background: #FFD700;
+            color: #000;
+        }
+
+        /* 登录验证界面 */
+        #login-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            z-index: 1000; /* 最高层级 */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-image: 
+                radial-gradient(circle at 50% 50%, rgba(255, 215, 0, 0.1) 0%, transparent 60%),
+                radial-gradient(circle at 0% 0%, rgba(46, 32, 8, 0.8) 0%, transparent 50%);
+            transition: opacity 0.8s ease;
+        }
+
+        .login-box {
+            background: rgba(0, 20, 10, 0.8);
+            border: 1px solid #FFD700;
+            padding: 40px;
+            border-radius: 4px;
+            text-align: center;
+            box-shadow: 0 0 30px rgba(255, 215, 0, 0.2);
+            backdrop-filter: blur(10px);
+            max-width: 90%;
+            width: 320px;
+        }
+
+        .login-title {
+            font-family: 'Cinzel', serif;
+            color: #FFD700;
+            font-size: 2rem;
+            margin-bottom: 30px;
+            letter-spacing: 2px;
+        }
+
+        .login-input {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid #333;
+            border-bottom: 2px solid #FFD700;
+            color: #fff;
+            padding: 12px;
+            font-size: 1.2rem;
+            text-align: center;
+            margin-bottom: 20px;
+            font-family: 'Cinzel', serif;
+            outline: none;
+            transition: all 0.3s ease;
+            box-sizing: border-box;
+            text-transform: uppercase;
+        }
+
+        .login-input:focus {
+            background: rgba(255, 255, 255, 0.1);
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+        }
+
+        .login-error {
+            color: #ff4444;
+            font-size: 0.9rem;
+            height: 20px;
+            margin-bottom: 10px;
+            font-family: 'Noto Sans SC', sans-serif;
+        }
+
+        .shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        /* 加载遮罩 */
+        #loader {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(45deg, #000000, #1c1405);
+            z-index: 100;
+            display: none; /* 初始隐藏 */
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.8s ease;
+        }
+        
+        .loader-spinner {
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(255, 215, 0, 0.3);
+            border-radius: 50%;
+            border-top-color: #FFD700;
+            animation: spin 1s ease-in-out infinite;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .loader-text {
+            color: #FFD700;
+            font-family: 'Cinzel', serif;
+            letter-spacing: 2px;
+        }
+
+        /* ==========================================================================
+           移动端适配 (响应式查询)
+           ========================================================================== */
+        @media (max-width: 768px) {
+            /* 1. 标题缩小适配 */
+            h1 {
+                font-size: 1.8rem;
+                letter-spacing: 2px;
+                text-shadow: 0 0 8px rgba(255, 215, 0, 0.6);
+            }
+            .title-container {
+                top: 15px;
+            }
+
+            /* 2. 工具栏位置微调 */
+            .toolbar {
+                top: 15px;
+                right: 15px;
+                gap: 5px;
+            }
+            .btn {
+                padding: 6px 12px;
+                font-size: 0.75rem;
+            }
+
+            /* 左下角按钮组微调 */
+            .bottom-left-controls {
+                bottom: 20px;
+                left: 20px;
+                gap: 10px;
+            }
+            
+            .btn-circle {
+                width: 50px;
+                height: 50px;
+                font-size: 1.2rem;
+            }
+
+            /* 3. 设置面板紧凑化 */
+            .settings-panel {
+                width: 180px;
+                right: 15px;
+                top: 55px;
+                padding: 12px;
+            }
+            .slider-group {
+                margin-bottom: 8px;
+            }
+            .slider-label {
+                font-size: 0.7rem;
+            }
+
+            /* 4. 信息面板位置和大小调整 */
+            .info-panel {
+                top: 60px;
+                left: 15px;
+            }
+            p.subtitle {
+                font-size: 0.75rem;
+                max-width: 200px;
+                margin-bottom: 10px;
+            }
+            .btn-upload {
+                padding: 8px 16px;
+                font-size: 0.9rem;
+            }
+
+            /* 5. 摄像头区域缩小，防止遮挡 */
+            #gesture-feedback {
+                width: 120px; /* 手机端宽度固定 */
+                height: auto; /* 高度自适应 */
+                bottom: 15px;
+                right: 15px;
+            }
+            .status-text {
+                font-size: 10px;
+                bottom: 5px;
+                left: 5px;
+            }
+        }
+
+    </style>
+
+    <!-- 引入库 -->
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Post Processing -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+    <!-- MediaPipe Hands (固定版本) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js" crossorigin="anonymous"></script>
+    <!-- MediaPipe Face Detection (用于马赛克功能) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+    <!-- 登录/验证码界面 -->
+    <div id="login-screen">
+        <div class="login-box">
+            <div class="login-title">MYSTIC GATEWAY</div>
+            <input type="text" id="code-input" class="login-input" placeholder="请输入咒语..." maxlength="5">
+            <div id="login-error" class="login-error"></div>
+            <button class="btn" onclick="checkCode()" style="width:100%; padding: 12px; font-size: 1.1rem;">咏唱咒语</button>
+        </div>
+    </div>
+
+    <!-- 加载界面 -->
+    <div id="loader">
+        <div class="loader-spinner"></div>
+        <div class="loader-text">INITIALIZING MAGIC...</div>
+    </div>
+
+    <!-- UI 层 -->
+    <div id="ui-layer">
+        
+        <!-- 1. 顶部中央标题 (可编辑) -->
+        <div class="title-container">
+            <h1 contenteditable="true" spellcheck="false" title="点击修改文字">Merry Christmas</h1>
+        </div>
+
+        <!-- 2. 右上角工具栏 (仅包含设置按钮) -->
+        <div class="toolbar">
+            <button id="btn-toggle-settings" class="btn">👁️ 设置</button>
+        </div>
+
+        <!-- 2.5 左下角按钮组 (洁净按钮 + 随机模式) -->
+        <div class="bottom-left-controls">
+            <button id="btn-clean-mode" class="btn btn-circle" title="洁净模式">✨</button>
+            <button id="btn-random-mode" class="btn btn-circle" title="随机分布照片位置">🔀</button>
+        </div>
+
+        <!-- 3. 左侧信息区 (副标题 + 上传按钮) -->
+        <div class="info-panel">
+            <p class="subtitle">
+                交互式 3D 圣诞树<br>
+                <span style="color: #FFD700;">上传照片</span> 填充相框。<br>
+                <span style="color: #FFD700;">握拳</span> 聚合，<span style="color: #FFD700;">张开手</span> 炸开。<br>
+                <span style="color: #FFD700;">前后移动手</span> 缩放镜头。
+            </p>
+            <div class="controls">
+                <button class="btn btn-upload" onclick="document.getElementById('file-input').click()">+ 添加照片</button>
+                <input type="file" id="file-input" multiple accept="image/*">
+            </div>
+        </div>
+
+        <!-- 4. 右侧设置面板 -->
+        <div class="settings-panel" id="settings-panel">
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>相框亮度</span>
+                    <span id="val-frame">60%</span>
+                </div>
+                <input type="range" id="slider-frame" min="0" max="150" value="60">
+            </div>
+            <!-- 已移除 "素材发光" 和 "整体光照" 滑块，默认应用高强度设置 -->
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>背景色调</span>
+                    <span id="val-bg-hue">金色</span>
+                </div>
+                <!-- 0-360 色相环 -->
+                <input type="range" id="slider-bg-hue" min="0" max="360" value="45">
+            </div>
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>背景亮度</span>
+                    <!-- 默认值 30 (对应 150%) -->
+                    <span id="val-bg-bright">30</span>
+                </div>
+                <input type="range" id="slider-bg-bright" min="0" max="60" value="30">
+            </div>
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>手势灵敏度</span>
+                    <span id="val-sensitivity">1.0x</span>
+                </div>
+                <input type="range" id="slider-sensitivity" min="0.1" max="3.0" step="0.1" value="1.0">
+            </div>
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>照片倾角</span>
+                    <span id="val-tilt">-21°</span>
+                </div>
+                <input type="range" id="slider-tilt" min="-30" max="60" value="-21">
+            </div>
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>照片分布随机</span>
+                    <span id="val-jitter">0%</span>
+                </div>
+                <input type="range" id="slider-jitter" min="0" max="100" value="0">
+            </div>
+            <!-- 新增：自定义马赛克上传 -->
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>自定义马赛克</span>
+                </div>
+                <div style="display: flex; gap: 5px;">
+                     <button class="btn btn-small" onclick="document.getElementById('mosaic-file').click()" style="flex: 1;">上传图片</button>
+                     <button class="btn btn-small" onclick="resetMosaic()" style="flex: 1; background: rgba(255,0,0,0.3);">重置</button>
+                </div>
+                <input type="file" id="mosaic-file" accept="image/*" style="display: none;">
+            </div>
+        </div>
+
+        <!-- 5. 摄像头反馈 -->
+        <div id="gesture-feedback">
+            <!-- 摄像头顶部工具栏 -->
+            <div class="cam-toolbar">
+                <button class="cam-btn" id="btn-privacy" title="隐私模式 (仅显示骨骼)">🕵️</button>
+                <button class="cam-btn" id="btn-mosaic" title="自动马赛克">🙈</button>
+            </div>
+            <!-- 关键修复：添加 autoplay 和 muted，这是移动端浏览器允许自动播放视频流的硬性要求 -->
+            <video id="webcam-video" playsinline autoplay muted></video>
+            <canvas id="gesture-canvas"></canvas>
+            <div class="status-text" id="status-text">Waiting for camera...</div>
+        </div>
+    </div>
+
+    <!-- 3D 容器 -->
+    <div id="canvas-container"></div>
+
+    <script>
+        // ==========================================
+        // 0. 验证码逻辑
+        // ==========================================
+        const loginScreen = document.getElementById('login-screen');
+        const loginInput = document.getElementById('code-input');
+        const loginError = document.getElementById('login-error');
+        const uiLayer = document.getElementById('ui-layer');
+        const loader = document.getElementById('loader');
+
+        // 绑定回车键事件
+        loginInput.addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                checkCode();
+            }
+        });
+
+        function checkCode() {
+            const val = loginInput.value.trim().toUpperCase();
+            if (val === 'C2Y') {
+                // 验证成功
+                loginScreen.style.opacity = '0';
+                setTimeout(() => {
+                    loginScreen.style.display = 'none';
+                    // 显示加载动画并启动应用
+                    loader.style.display = 'flex';
+                    initApp(); 
+                }, 800);
+            } else {
+                // 验证失败
+                loginError.innerText = "咒语无效";
+                const box = document.querySelector('.login-box');
+                box.classList.remove('shake');
+                void box.offsetWidth; // trigger reflow
+                box.classList.add('shake');
+                loginInput.value = '';
+                loginInput.focus();
+            }
+        }
+
+        // ==========================================
+        // 0. 设备检测与配置优化
+        // ==========================================
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+        // ==========================================
+        // 0.1 UI 交互逻辑
+        // ==========================================
+        const btnToggleSettings = document.getElementById('btn-toggle-settings');
+        const btnCleanMode = document.getElementById('btn-clean-mode');
+        const btnRandomMode = document.getElementById('btn-random-mode');
+        const settingsPanel = document.getElementById('settings-panel');
+        const body = document.body;
+
+        // 切换设置面板显示
+        btnToggleSettings.addEventListener('click', () => {
+            settingsPanel.classList.toggle('hidden');
+            // 更新按钮状态样式
+            if (settingsPanel.classList.contains('hidden')) {
+                btnToggleSettings.style.opacity = '0.7';
+            } else {
+                btnToggleSettings.style.opacity = '1';
+            }
+        });
+
+        // 切换纯净模式
+        let isCleanMode = false;
+        btnCleanMode.addEventListener('click', () => {
+            isCleanMode = !isCleanMode;
+            if (isCleanMode) {
+                body.classList.add('clean-mode');
+                btnCleanMode.classList.add('active');
+                btnCleanMode.innerText = "❌"; // 圆形按钮使用图标
+            } else {
+                body.classList.remove('clean-mode');
+                btnCleanMode.classList.remove('active');
+                btnCleanMode.innerText = "✨";
+            }
+        });
+
+        // 切换随机模式
+        let isRandomMode = false;
+        btnRandomMode.addEventListener('click', () => {
+            isRandomMode = !isRandomMode;
+            if (isRandomMode) {
+                btnRandomMode.classList.add('active');
+            } else {
+                btnRandomMode.classList.remove('active');
+            }
+        });
+
+        // 摄像头功能按钮
+        const btnPrivacy = document.getElementById('btn-privacy');
+        const btnMosaic = document.getElementById('btn-mosaic');
+        const videoElement = document.getElementById('webcam-video');
+        
+        let isPrivacyMode = false;
+        let isMosaicMode = false;
+
+        btnPrivacy.addEventListener('click', () => {
+            isPrivacyMode = !isPrivacyMode;
+            if(isPrivacyMode) {
+                btnPrivacy.classList.add('active');
+                videoElement.style.opacity = '0'; // 隐藏视频
+            } else {
+                btnPrivacy.classList.remove('active');
+                videoElement.style.opacity = '0.3'; // 恢复视频
+            }
+        });
+
+        btnMosaic.addEventListener('click', () => {
+            isMosaicMode = !isMosaicMode;
+            if(isMosaicMode) {
+                btnMosaic.classList.add('active');
+                // 初始化人脸检测 (懒加载)
+                if(!faceDetectionInitialized) initFaceDetection();
+            } else {
+                btnMosaic.classList.remove('active');
+            }
+        });
+
+        // 自定义马赛克图片逻辑 (升级：自动 1:1 裁剪)
+        let customMosaicImg = null;
+        document.getElementById('mosaic-file').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const tempImg = new Image();
+                tempImg.onload = () => { 
+                    // 1. 计算裁剪区域 (居中裁剪为正方形)
+                    const side = Math.min(tempImg.width, tempImg.height);
+                    const sx = (tempImg.width - side) / 2;
+                    const sy = (tempImg.height - side) / 2;
+
+                    // 2. 创建临时 Canvas 进行裁剪绘制
+                    const canvas = document.createElement('canvas');
+                    canvas.width = side;
+                    canvas.height = side;
+                    const ctx = canvas.getContext('2d');
+                    
+                    // drawImage参数: source, startX, startY, sWidth, sHeight, destX, destY, dWidth, dHeight
+                    ctx.drawImage(tempImg, sx, sy, side, side, 0, 0, side, side);
+
+                    // 3. 生成最终的 1:1 图片对象
+                    const finalImg = new Image();
+                    finalImg.onload = () => {
+                        customMosaicImg = finalImg;
+                        // 如果还没开启马赛克模式，自动开启
+                        if(!isMosaicMode) btnMosaic.click();
+                    };
+                    finalImg.src = canvas.toDataURL();
+                };
+                tempImg.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        function resetMosaic() {
+            customMosaicImg = null;
+        }
+
+
+        // ==========================================
+        // 1. 全局配置与状态管理
+        // ==========================================
+        const CONFIG = {
+            colors: {
+                background: 0x050505, 
+                gold: 0xFFD700,
+                emerald: 0x004020, // 深祖母绿
+                red: 0x8A0303,
+                blue: 0x0E2F44,
+                polaroidWhite: 0xF5F5F5 // 拍立得白色
+            },
+            tree: {
+                height: 35,
+                radius: 12,
+                // 移动端减少粒子数量防止卡顿
+                particleCount: isMobile ? 500 : 1000, 
+                ornamentCount: isMobile ? 60 : 100, 
+                frameBaseCount: 10, 
+            },
+            animation: {
+                lerpSpeed: 0.05,
+                scatterRadius: 80,       // 普通装饰物(松针/球)的散落半径 (较远，营造氛围)
+                frameScatterRadius: 45,  // 相框的散落半径 (较近，方便观看)
+                frameMinZ: 15,
+                frameMaxZ: 35
+            },
+            control: {
+                sensitivity: 1.0,
+                tiltAngleRad: -21 * Math.PI / 180, // Default -21 deg
+                frameJitter: 0, // 0-1
+                // 摄像机移动范围限制 (越小镜头移动越克制)
+                camRangeX: 25, 
+                camRangeY: 12  
+            }
+        };
+
+        const STATE = {
+            morph: 0, // 0 = Scattered, 1 = Tree Shape
+            targetMorph: 0,
+            handDetected: false,
+            handPosition: { x: 0, y: 0 }, // Normalized -1 to 1
+            handScale: 0.15, // 默认手的大小参考值
+            gesture: 'OPEN', // 'OPEN' or 'FIST'
+            // 摄像机惯性速度
+            camVelocity: { x: 0, y: 0, z: 0 }
+        };
+
+        const morphObjects = [];
+
+        // ==========================================
+        // 2. Three.js 初始化
+        // ==========================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x000000, 0.002);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 15, 50);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        
+        // 移动端降低像素比以提升性能
+        renderer.setPixelRatio(isMobile ? 1 : Math.min(window.devicePixelRatio, 2));
+        
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.0;
+        
+        // 移动端关闭阴影以提升性能
+        renderer.shadowMap.enabled = !isMobile;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // ==========================================
+        // 2.1 动态 Shader 背景 (支持改色和亮度)
+        // ==========================================
+        const bgGeometry = new THREE.PlaneGeometry(2, 2);
+        // 默认亮度设为 1.5 (对应 UI 30 / 20 = 1.5)
+        const bgMaterial = new THREE.ShaderMaterial({
+            uniforms: {
+                uTime: { value: 0 },
+                uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+                uColor1: { value: new THREE.Color(0x000000) }, // 黑色保持不变
+                uColor2: { value: new THREE.Color(0x1c1405) }, // 流动色 (暗金)
+                uGold: { value: new THREE.Color(0xFFD700) },   // 高光色 (亮金)
+                uBrightness: { value: 1.5 }                    // 背景亮度
+            },
+            vertexShader: `
+                varying vec2 vUv;
+                void main() {
+                    vUv = uv;
+                    gl_Position = vec4(position, 1.0); 
+                }
+            `,
+            fragmentShader: `
+                uniform float uTime;
+                uniform vec2 uResolution;
+                uniform vec3 uColor1;
+                uniform vec3 uColor2;
+                uniform vec3 uGold;
+                uniform float uBrightness;
+                varying vec2 vUv;
+
+                void main() {
+                    vec2 uv = vUv;
+                    float t = uTime * 0.2;
+                    
+                    vec2 center1 = vec2(0.5 + 0.3 * sin(t), 0.5 + 0.2 * cos(t * 1.2));
+                    float d1 = distance(uv, center1);
+                    float spot1 = smoothstep(0.8, 0.0, d1) * 0.15;
+                    
+                    vec2 center2 = vec2(0.2, 0.8);
+                    float d2 = distance(uv, center2);
+                    float spot2 = smoothstep(1.2, 0.0, d2) * 0.8;
+                    
+                    vec2 center3 = vec2(0.8 + 0.2*sin(t*0.5), 0.1);
+                    float d3 = distance(uv, center3);
+                    float spot3 = smoothstep(0.9, 0.0, d3) * 0.5;
+
+                    vec3 color = mix(uColor1, uColor2, spot2);
+                    color += uGold * spot1;
+                    color += uColor2 * spot3;
+
+                    float noise = fract(sin(dot(uv * uTime, vec2(12.9898, 78.233))) * 43758.5453);
+                    color += noise * 0.02;
+
+                    // 应用亮度控制
+                    gl_FragColor = vec4(color * uBrightness, 1.0);
+                }
+            `,
+            depthWrite: false,
+            depthTest: false
+        });
+        
+        const bgMesh = new THREE.Mesh(bgGeometry, bgMaterial);
+        bgMesh.renderOrder = -999;
+        bgMesh.frustumCulled = false;
+        scene.add(bgMesh);
+
+
+        // ==========================================
+        // 灯光与后处理
+        // ==========================================
+
+        // 固定光照强度 (原 100% * 1.4 = 140%)
+        const baseIntensities = {
+            ambient: 0.4 * 1.4, // 0.56
+            hemi: 0.3 * 1.4,    // 0.42
+            dir: 1.5 * 1.4,     // 2.1
+            point: 1.5 * 1.4    // 2.1
+        };
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, baseIntensities.ambient);
+        scene.add(ambientLight);
+
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x222222, baseIntensities.hemi);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfffaed, baseIntensities.dir);
+        dirLight.position.set(20, 50, 20);
+        if (!isMobile) {
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 0.5;
+            dirLight.shadow.camera.far = 100;
+            dirLight.shadow.bias = -0.001;
+        }
+        scene.add(dirLight);
+
+        const pointLight1 = new THREE.PointLight(CONFIG.colors.gold, baseIntensities.point, 100);
+        pointLight1.position.set(-10, 10, 10);
+        scene.add(pointLight1);
+        
+        const pointLight2 = new THREE.PointLight(CONFIG.colors.red, 1.0, 100); 
+        pointLight2.position.set(10, 5, -10);
+        scene.add(pointLight2);
+
+        // Bloom
+        const composer = new THREE.EffectComposer(renderer);
+        
+        const renderPass = new THREE.RenderPass(scene, camera);
+        renderPass.clear = true; 
+        composer.addPass(renderPass);
+
+        const bloomPass = new THREE.UnrealBloomPass(
+            new THREE.Vector2(window.innerWidth, window.innerHeight),
+            1.5, 0.4, 0.85
+        );
+        bloomPass.threshold = 0.85; 
+        bloomPass.strength = 0.5; 
+        bloomPass.radius = 0.5;
+        composer.addPass(bloomPass);
+
+        // ==========================================
+        // 3. 资源生成
+        // ==========================================
+
+        // 优化：计算螺旋圆锥体上的点 (使用黄金角)
+        function getTreePosition(idx, total, height, maxRadius, yOffset = 0, surfaceOnly = false) {
+            const progress = idx / total; // 0 to 1
+            const y = progress * height; 
+            
+            // 1. Non-linear taper for more natural tree shape (slightly curved)
+            let radius = maxRadius * Math.pow((1 - progress), 0.9);
+
+            // 2. Add "Layers" or "Branches" effect
+            const branches = 7; 
+            const layerEffect = Math.sin(progress * Math.PI * branches);
+            radius += layerEffect * (maxRadius * 0.05); 
+
+            // 3. Depth volume (only for needles if surfaceOnly is false)
+            if (!surfaceOnly) {
+                const depth = 1 - Math.pow(Math.random(), 3) * 0.5; // 0.5 to 1.0
+                radius *= depth;
+            }
+
+            const angle = idx * 2.39996; 
+            
+            return {
+                x: Math.cos(angle) * radius,
+                y: y + yOffset,
+                z: Math.sin(angle) * radius,
+                angle: angle,
+                radius: radius,
+                progress: progress // Return progress for rotation calculations
+            };
+        }
+
+        function getScatterPosition(radius) {
+            const u = Math.random();
+            const v = Math.random();
+            const theta = 2 * Math.PI * u;
+            const phi = Math.acos(2 * v - 1);
+            const r = Math.cbrt(Math.random()) * radius;
+            
+            return {
+                x: r * Math.sin(phi) * Math.cos(theta),
+                y: r * Math.sin(phi) * Math.sin(theta) + 10,
+                z: r * Math.cos(phi)
+            };
+        }
+
+        // Materials
+        const goldMaterial = new THREE.MeshStandardMaterial({
+            color: CONFIG.colors.gold,
+            metalness: 1.0,
+            roughness: 0.15,
+            envMapIntensity: 1.2
+        });
+        
+        // 固定高亮发光 (0.75)
+        const starMaterial = new THREE.MeshStandardMaterial({
+            color: CONFIG.colors.gold,
+            metalness: 1.0,
+            roughness: 0.05, 
+            envMapIntensity: 1.8,
+            emissive: CONFIG.colors.gold,
+            emissiveIntensity: 0.75 // 固定为 0.75
+        });
+
+        const ornamentGoldMaterial = new THREE.MeshStandardMaterial({
+            color: CONFIG.colors.gold,
+            metalness: 1.0,
+            roughness: 0.15,
+            envMapIntensity: 1.2,
+            emissive: 0x443300,
+            emissiveIntensity: 0.75 // 固定为 0.75
+        });
+
+        // 拍立得白色材质
+        const polaroidMaterial = new THREE.MeshStandardMaterial({
+            color: new THREE.Color(CONFIG.colors.polaroidWhite).multiplyScalar(0.6),
+            roughness: 0.8,
+            metalness: 0.0,
+            side: THREE.DoubleSide
+        });
+
+        const emeraldMaterial = new THREE.MeshStandardMaterial({
+            color: 0x106030,
+            roughness: 0.4,
+            metalness: 0.3,
+            emissive: 0x002010,
+            emissiveIntensity: 0.75, // 固定为 0.75
+            side: THREE.DoubleSide
+        });
+
+        const ornamentMaterials = [
+            new THREE.MeshStandardMaterial({ 
+                color: CONFIG.colors.red, 
+                metalness: 0.8, 
+                roughness: 0.1,
+                emissive: CONFIG.colors.red, 
+                emissiveIntensity: 0.75 // 固定为 0.75
+            }),
+            new THREE.MeshStandardMaterial({ 
+                color: CONFIG.colors.blue, 
+                metalness: 0.8, 
+                roughness: 0.1,
+                emissive: CONFIG.colors.blue,
+                emissiveIntensity: 0.75 // 固定为 0.75
+            }),
+            ornamentGoldMaterial 
+        ];
+
+        // [修改] 银杏叶几何体 (扇形)
+        function createGinkgoGeometry() {
+            const geometry = new THREE.BufferGeometry();
+            const vertices = [];
+            const indices = [];
+            const uv = [];
+
+            // 中心点 (叶柄)
+            vertices.push(0, 0, 0); // Index 0
+            uv.push(0.5, 0);
+
+            const segments = 6;
+            const angleSpread = Math.PI / 1.5; // 120 degrees
+            const radius = 1.5;
+            const waveHeight = 0.2;
+
+            // 生成扇形边缘点
+            for (let i = 0; i <= segments; i++) {
+                const pct = i / segments;
+                const angle = -angleSpread/2 + pct * angleSpread;
+                
+                // 增加一点波浪起伏
+                const r = radius + Math.sin(pct * Math.PI * 4) * 0.1;
+                const y = Math.cos(angle) * r;
+                const x = Math.sin(angle) * r;
+                
+                // Z轴稍微弯曲，模拟叶片弧度
+                const z = Math.pow(Math.abs(pct - 0.5), 2) * 0.5;
+
+                vertices.push(x, y, z);
+                uv.push(pct, 1);
+                
+                if (i > 0) {
+                    // 两个三角形组成双面 (0, i, i+1)
+                    indices.push(0, i, i+1);
+                    // 背面
+                    indices.push(0, i+1, i); 
+                }
+            }
+
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+            geometry.setIndex(indices);
+            geometry.computeVertexNormals();
+            
+            return geometry;
+        }
+
+        // Functions to create objects
+        function createNeedles() {
+            // [修改] 使用新的银杏叶几何体
+            const geom = createGinkgoGeometry();
+            
+            for(let i = 0; i < CONFIG.tree.particleCount; i++) {
+                const mesh = new THREE.Mesh(geom, emeraldMaterial);
+                
+                const treePos = getTreePosition(i, CONFIG.tree.particleCount, CONFIG.tree.height, CONFIG.tree.radius, -CONFIG.tree.height/2 + 5, false);
+                const scatterPos = getScatterPosition(CONFIG.animation.scatterRadius);
+
+                // 银杏叶生长方向：扇面朝外并向上
+                // 默认几何体是Y轴向上的扇形
+                // 我们需要让它 Z 轴朝外 (从树干中心辐射)
+                
+                // 计算朝向向量
+                const posVec = new THREE.Vector3(treePos.x, 0, treePos.z).normalize();
+                
+                // 基础旋转四元数：让叶面法线大致朝外
+                const q1 = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), posVec);
+                // 叠加一点随机倾斜
+                const q2 = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+                    (Math.random() - 0.5) * 0.5, 
+                    0, 
+                    (Math.random() - 0.5) * 0.5
+                ));
+                
+                const treeRot = q1.multiply(q2);
+
+                // 散落时随机旋转
+                const scatterRot = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+                    Math.random() * Math.PI * 2,
+                    Math.random() * Math.PI * 2,
+                    Math.random() * Math.PI * 2
+                ));
+
+                mesh.userData = {
+                    treePos: new THREE.Vector3(treePos.x, treePos.y, treePos.z),
+                    scatterPos: new THREE.Vector3(scatterPos.x, scatterPos.y, scatterPos.z),
+                    treeRot: treeRot,
+                    scatterRot: scatterRot
+                };
+                
+                mesh.quaternion.copy(scatterRot); // 初始随机
+
+                mesh.castShadow = false;
+                mesh.receiveShadow = false;
+
+                scene.add(mesh);
+                morphObjects.push({ mesh, type: 'needle' });
+            }
+        }
+
+        function createOrnaments() {
+            const geom = new THREE.SphereGeometry(0.6, 12, 12); // 16->12
+            for(let i = 0; i < CONFIG.tree.ornamentCount; i++) {
+                const mat = ornamentMaterials[i % ornamentMaterials.length];
+                const mesh = new THREE.Mesh(geom, mat);
+                
+                const treePos = getTreePosition(i, CONFIG.tree.ornamentCount, CONFIG.tree.height, CONFIG.tree.radius + 0.5, -CONFIG.tree.height/2 + 5, true);
+                const scatterPos = getScatterPosition(CONFIG.animation.scatterRadius);
+
+                mesh.userData = {
+                    treePos: new THREE.Vector3(treePos.x, treePos.y, treePos.z),
+                    scatterPos: new THREE.Vector3(scatterPos.x, scatterPos.y, scatterPos.z)
+                };
+
+                if (!isMobile) {
+                    mesh.castShadow = true;
+                    mesh.receiveShadow = true;
+                }
+                
+                scene.add(mesh);
+                morphObjects.push({ mesh, type: 'ornament' });
+            }
+        }
+
+        // Polaroid Frame Logic
+        // 调整：放大相框尺寸 (原: 3.5, 4.2, 3.1)
+        const polaroidWidth = 4.5;
+        const polaroidHeight = 5.4;
+        const photoSize = 4.0; 
+
+        const frameGeometry = new THREE.PlaneGeometry(polaroidWidth, polaroidHeight);
+        const photoGeometry = new THREE.PlaneGeometry(photoSize, photoSize);
+        
+        const frameDummy = new THREE.Object3D();
+
+        function createFrame(texture = null) {
+            // 注意：相框边框仍使用原始 goldMaterial (不发光/弱发光)，以保持质感
+            const frameMesh = new THREE.Mesh(frameGeometry, polaroidMaterial);
+
+            let photoMaterial;
+            if (texture) {
+                photoMaterial = new THREE.MeshBasicMaterial({ 
+                    map: texture,
+                    side: THREE.DoubleSide
+                });
+            } else {
+                photoMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x333333,
+                    roughness: 0.9,
+                    side: THREE.DoubleSide
+                });
+            }
+            
+            const photoMesh = new THREE.Mesh(photoGeometry, photoMaterial);
+            // 调整照片在相框内的位置偏移，使其视觉居中偏上
+            photoMesh.position.set(0, (polaroidHeight - photoSize) / 2 - 0.25, 0.01); 
+
+            frameMesh.add(photoMesh);
+            
+            const idx = Math.floor(Math.random() * CONFIG.tree.particleCount);
+            // 计算“基准”树位置 (完美螺旋)
+            const basePosData = getTreePosition(idx, CONFIG.tree.particleCount, CONFIG.tree.height, CONFIG.tree.radius + 2.5, -CONFIG.tree.height/2 + 5, true);
+            
+            // [修改] 使用更紧凑的散落半径，让照片炸开后离中心更近
+            const scatterPos = getScatterPosition(CONFIG.animation.frameScatterRadius);
+
+            // 预计算随机偏移种子 (Jitter Seeds)
+            // 大幅增加 Jitter 范围，让照片移动更明显
+            const randomMod = {
+                angle: (Math.random() - 0.5) * 6.0, // +/- 3弧度 (~170度)
+                y: (Math.random() - 0.5) * 12.0     // +/- 6单位高度
+            };
+
+            // 计算初始树旋转
+            frameDummy.position.set(basePosData.x, basePosData.y, basePosData.z);
+            frameDummy.lookAt(0, basePosData.y, 0); 
+            frameDummy.rotateY(Math.PI); 
+            frameDummy.rotateX(CONFIG.control.tiltAngleRad); 
+            const treeRot = frameDummy.quaternion.clone();
+
+            frameDummy.rotation.set(
+                Math.random() * Math.PI * 2,
+                Math.random() * Math.PI * 2,
+                Math.random() * Math.PI * 2
+            );
+            const scatterRot = frameDummy.quaternion.clone();
+
+            // 保存原始数据到 userData
+            frameMesh.userData = {
+                // 基础位置数据 (不含随机偏移)
+                baseAngle: basePosData.angle,
+                baseRadius: basePosData.radius,
+                baseY: basePosData.y,
+                
+                // 随机修正因子
+                randomMod: randomMod,
+
+                // 实际目标位置 (初始化为基础位置)
+                treePos: new THREE.Vector3(basePosData.x, basePosData.y, basePosData.z),
+                scatterPos: new THREE.Vector3(scatterPos.x, scatterPos.y, scatterPos.z),
+                
+                treeRot: treeRot,
+                scatterRot: scatterRot,
+                lookAtCenter: true 
+            };
+
+            frameMesh.position.copy(scatterPos);
+            frameMesh.quaternion.copy(scatterRot);
+
+            if (!isMobile) {
+                frameMesh.castShadow = true;
+                frameMesh.receiveShadow = true;
+            }
+
+            scene.add(frameMesh);
+            morphObjects.push({ mesh: frameMesh, type: 'frame' });
+            return frameMesh;
+        }
+
+        // Initialization
+        createNeedles();
+        createOrnaments();
+        for(let i=0; i < CONFIG.tree.frameBaseCount; i++) {
+            createFrame();
+        }
+
+        // Star (Sphere) - 使用新的 starMaterial
+        const starGeom = new THREE.SphereGeometry(2, 32, 32); // 64->32
+        const starMesh = new THREE.Mesh(starGeom, starMaterial); // 修改材质引用
+        
+        const starTreePos = new THREE.Vector3(0, CONFIG.tree.height/2 + 6, 0);
+        const starScatterPos = getScatterPosition(CONFIG.animation.scatterRadius);
+        starMesh.userData = {
+            treePos: starTreePos,
+            scatterPos: starScatterPos
+        };
+        scene.add(starMesh);
+        morphObjects.push({ mesh: starMesh, type: 'star' });
+
+
+        // ==========================================
+        // 4. File Input - 改进的照片填充逻辑 + 图片压缩
+        // ==========================================
+        
+        // 图片压缩工具函数
+        function compressImage(sourceImg, quality = 0.7, maxWidth = 512) {
+            return new Promise((resolve) => {
+                const canvas = document.createElement('canvas');
+                let width = sourceImg.width;
+                let height = sourceImg.height;
+
+                // 保持比例缩放
+                if (width > maxWidth) {
+                    height = Math.round((height * maxWidth) / width);
+                    width = maxWidth;
+                }
+
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(sourceImg, 0, 0, width, height);
+                
+                // 返回压缩后的 DataURL
+                resolve(canvas.toDataURL('image/jpeg', quality));
+            });
+        }
+
+        document.getElementById('file-input').addEventListener('change', function(e) {
+            const files = e.target.files;
+            if(!files.length) return;
+
+            // 显示加载提示
+            const btn = document.querySelector('.btn-upload');
+            const originalText = btn.innerText;
+            btn.innerText = "处理中...";
+            btn.style.opacity = "0.7";
+
+            const textures = [];
+            let processedCount = 0;
+
+            Array.from(files).forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.src = event.target.result;
+                    img.onload = async () => {
+                        try {
+                            // 1. 压缩图片 (关键步骤)
+                            const compressedDataUrl = await compressImage(img);
+                            
+                            // 2. 创建纹理
+                            const textureLoader = new THREE.TextureLoader();
+                            textureLoader.load(compressedDataUrl, (texture) => {
+                                texture.encoding = THREE.sRGBEncoding;
+                                // 优化纹理设置
+                                texture.minFilter = THREE.LinearFilter;
+                                texture.magFilter = THREE.LinearFilter;
+                                texture.generateMipmaps = false; 
+                                textures.push(texture);
+                                
+                                processedCount++;
+                                if(processedCount === files.length) {
+                                    fillFramesWithTextures(textures);
+                                    btn.innerText = originalText;
+                                    btn.style.opacity = "1";
+                                }
+                            });
+                        } catch (err) {
+                            console.error("Image processing failed", err);
+                            processedCount++; // 即使失败也要继续计数以免卡住
+                        }
+                    };
+                };
+                reader.readAsDataURL(file);
+            });
+        });
+
+        // 自动循环填充相框
+        function fillFramesWithTextures(textures) {
+            if(textures.length === 0) return;
+
+            // 获取所有相框对象
+            const frameObjects = morphObjects.filter(obj => obj.type === 'frame');
+            
+            frameObjects.forEach((obj, index) => {
+                // 循环使用纹理
+                const texture = textures[index % textures.length];
+                const frameMesh = obj.mesh;
+                
+                // 找到相框中的照片 Mesh (它是 frameMesh 的子对象，且使用了 BasicMaterial 或 StandardMaterial)
+                // 在 createFrame 中，frameMesh.add(photoMesh)，所以 photoMesh 是 children[0]
+                const photoMesh = frameMesh.children[0];
+                
+                if (photoMesh) {
+                    // 释放旧材质的纹理 (如果有)
+                    if(photoMesh.material.map) {
+                        // 注意：因为我们是复用纹理，所以这里如果不小心dispose了共享纹理会有问题
+                        // 但在此场景下，我们是完全替换，所以可以安全覆盖
+                    }
+
+                    // 更新材质
+                    photoMesh.material = new THREE.MeshBasicMaterial({ 
+                        map: texture,
+                        side: THREE.DoubleSide
+                    });
+                    photoMesh.material.needsUpdate = true;
+                }
+            });
+        }
+
+        // ==========================================
+        // 5. MediaPipe & Face Detection 逻辑
+        // ==========================================
+        const gestureCanvas = document.getElementById('gesture-canvas');
+        const canvasCtx = gestureCanvas.getContext('2d');
+        const statusText = document.getElementById('status-text');
+        
+        let faceDetectionInitialized = false;
+        let globalFaceResults = null;
+        let faceDetection = null;
+
+        // 初始化人脸检测
+        function initFaceDetection() {
+            if(faceDetectionInitialized) return;
+            
+            faceDetection = new FaceDetection({locateFile: (file) => {
+                return `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`;
+            }});
+            
+            faceDetection.setOptions({
+                model: 'short',
+                minDetectionConfidence: 0.5
+            });
+            
+            faceDetection.onResults((results) => {
+                globalFaceResults = results;
+            });
+            
+            faceDetectionInitialized = true;
+        }
+
+        // 手势检测逻辑
+        function detectGesture(landmarks) {
+            const palmSize = Math.sqrt(
+                Math.pow(landmarks[0].x - landmarks[9].x, 2) + 
+                Math.pow(landmarks[0].y - landmarks[9].y, 2)
+            );
+
+            const tips = [8, 12, 16, 20];
+            let avgDist = 0;
+            tips.forEach(idx => {
+                avgDist += Math.sqrt(
+                    Math.pow(landmarks[idx].x - landmarks[0].x, 2) + 
+                    Math.pow(landmarks[idx].y - landmarks[0].y, 2)
+                );
+            });
+            avgDist /= 4;
+            const ratio = avgDist / palmSize;
+            return ratio < 0.8 ? 'FIST' : 'OPEN';
+        }
+
+        function onResults(results) {
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, gestureCanvas.width, gestureCanvas.height);
+            
+            // 绘制逻辑
+            
+            if (isMosaicMode && globalFaceResults && globalFaceResults.detections.length > 0) {
+                // 遍历检测到的人脸
+                for (const detection of globalFaceResults.detections) {
+                    const box = detection.boundingBox;
+                    const w = gestureCanvas.width;
+                    const h = gestureCanvas.height;
+                    
+                    // 获取归一化坐标
+                    const xNorm = box.xCenter - box.width / 2;
+                    const yNorm = box.yCenter - box.height / 2;
+                    const wNorm = box.width;
+                    const hNorm = box.height;
+                    
+                    const rectX = xNorm * w;
+                    const rectY = yNorm * h;
+                    const rectW = wNorm * w;
+                    const rectH = hNorm * h;
+                    
+                    // [核心修改] 自定义马赛克图片绘制逻辑
+                    const size = Math.max(rectW, rectH) * 1.3; // 稍微比脸大一点
+                    
+                    canvasCtx.save();
+                    // 移动到人脸中心
+                    const centerX = rectX + rectW / 2;
+                    const centerY = rectY + rectH / 2;
+                    canvasCtx.translate(centerX, centerY);
+                    canvasCtx.scale(-1, 1); // 再次翻转X轴，抵消外部的镜像，让图像正向显示
+                    
+                    if (customMosaicImg) {
+                        // 如果有自定义图片，绘制图片
+                        canvasCtx.drawImage(customMosaicImg, -size/2, -size/2, size, size);
+                    } else {
+                        // 否则绘制默认的 Emoji
+                        canvasCtx.font = `${size}px serif`;
+                        canvasCtx.textAlign = 'center';
+                        canvasCtx.textBaseline = 'middle';
+                        canvasCtx.fillText('🎅', 0, 0); 
+                    }
+                    canvasCtx.restore();
+                }
+            }
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                STATE.handDetected = true;
+
+                drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#00FF00', lineWidth: 2});
+                drawLandmarks(canvasCtx, landmarks, {color: '#FF0000', lineWidth: 1});
+
+                const gesture = detectGesture(landmarks);
+                
+                // 处理随机位置洗牌逻辑
+                if (gesture === 'FIST' && STATE.gesture !== 'FIST' && isRandomMode) {
+                    randomizeFrames();
+                }
+
+                STATE.gesture = gesture;
+
+                // 深度估算
+                const handSize = Math.sqrt(
+                    Math.pow(landmarks[0].x - landmarks[9].x, 2) + 
+                    Math.pow(landmarks[0].y - landmarks[9].y, 2)
+                );
+                STATE.handScale += (handSize - STATE.handScale) * 0.1;
+
+                if (gesture === 'FIST') {
+                    STATE.targetMorph = 1; 
+                    statusText.innerText = "状态: 聚合 (FIST)";
+                    statusText.style.color = "#FFD700";
+                } else {
+                    STATE.targetMorph = 0;
+                    statusText.innerText = "状态: 散落 (OPEN)";
+                    statusText.style.color = "#00FF00";
+
+                    const handX = (landmarks[9].x - 0.5) * 2;
+                    const handY = (landmarks[9].y - 0.5) * 2; 
+                    STATE.handPosition.x += (handX - STATE.handPosition.x) * 0.1;
+                    STATE.handPosition.y += (handY - STATE.handPosition.y) * 0.1;
+                }
+            } else {
+                STATE.handDetected = false;
+                statusText.innerText = "未检测到手部";
+                statusText.style.color = "#FFFFFF";
+            }
+            canvasCtx.restore();
+        }
+
+        const hands = new Hands({locateFile: (file) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${file}`;
+        }});
+        
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1, // 0 for faster mobile performance
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+        
+        hands.onResults(onResults);
+
+        const cameraUtils = new Camera(videoElement, {
+            onFrame: async () => {
+                const promises = [hands.send({image: videoElement})];
+                if(isMosaicMode && faceDetection && faceDetectionInitialized) {
+                    promises.push(faceDetection.send({image: videoElement}));
+                }
+                await Promise.all(promises);
+            },
+            width: isMobile ? undefined : 640,
+            height: isMobile ? undefined : 480,
+            facingMode: 'user'
+        });
+        
+        // [新增] 监听视频元数据加载，调整容器比例以匹配摄像头真实比例
+        videoElement.addEventListener('loadedmetadata', () => {
+            const videoWidth = videoElement.videoWidth;
+            const videoHeight = videoElement.videoHeight;
+            
+            if (videoWidth && videoHeight) {
+                const aspectRatio = videoHeight / videoWidth;
+                const feedbackContainer = document.getElementById('gesture-feedback');
+                
+                // 获取当前容器的固定宽度 (CSS中定义的 240px 或 120px)
+                const currentWidth = feedbackContainer.offsetWidth;
+                
+                // 根据比例计算并设置高度
+                const newHeight = currentWidth * aspectRatio;
+                feedbackContainer.style.height = `${newHeight}px`;
+                
+                // 同时更新 canvas 的内部分辨率，确保绘图清晰度匹配视频
+                gestureCanvas.width = videoWidth;
+                gestureCanvas.height = videoHeight;
+            }
+        });
+
+        // 封装APP启动逻辑
+        function initApp() {
+            cameraUtils.start()
+                .then(() => {
+                    const l = document.getElementById('loader');
+                    if(l) {
+                        l.style.opacity = '0';
+                        setTimeout(() => { if(l) l.style.display = 'none'; }, 1000);
+                    }
+                    // 启动动画循环
+                    animate();
+                    // 显示 UI
+                    uiLayer.style.display = 'block';
+                    setTimeout(() => uiLayer.style.opacity = '1', 100);
+                })
+                .catch(err => {
+                    console.error("Camera init failed:", err);
+                    const l = document.getElementById('loader');
+                    if(l) l.innerHTML = `<div style='color:red; text-align:center; padding:20px;'>
+                        摄像头启动失败<br>
+                        <small>${err.name}: ${err.message}</small><br>
+                        <small>请授予权限或尝试其他浏览器</small>
+                    </div>`;
+                    
+                    // 即使摄像头失败，也尝试启动3D场景
+                    setTimeout(() => {
+                        l.style.display = 'none';
+                        uiLayer.style.display = 'block';
+                        uiLayer.style.opacity = '1';
+                        animate();
+                    }, 3000);
+                });
+        }
+
+        // ==========================================
+        // 6. UI 滑块逻辑
+        // ==========================================
+        const sliderFrame = document.getElementById('slider-frame');
+        const sliderBgHue = document.getElementById('slider-bg-hue');
+        const sliderBgBright = document.getElementById('slider-bg-bright');
+        const sliderSensitivity = document.getElementById('slider-sensitivity');
+        const sliderTilt = document.getElementById('slider-tilt');
+        const sliderJitter = document.getElementById('slider-jitter');
+        
+        const valFrame = document.getElementById('val-frame');
+        const valBgHue = document.getElementById('val-bg-hue');
+        const valBgBright = document.getElementById('val-bg-bright');
+        const valSensitivity = document.getElementById('val-sensitivity');
+        const valTilt = document.getElementById('val-tilt');
+        const valJitter = document.getElementById('val-jitter');
+
+        // 相框亮度控制
+        sliderFrame.addEventListener('input', (e) => {
+            const percent = parseInt(e.target.value);
+            valFrame.innerText = percent + '%';
+            
+            const scalar = percent / 100;
+            const baseColor = new THREE.Color(CONFIG.colors.polaroidWhite);
+            polaroidMaterial.color.copy(baseColor).multiplyScalar(scalar);
+        });
+
+        // 背景色调
+        sliderBgHue.addEventListener('input', (e) => {
+            const hue = parseInt(e.target.value);
+            valBgHue.innerText = hue + '°';
+            
+            const hueVal = hue / 360;
+            bgMaterial.uniforms.uColor2.value.setHSL(hueVal, 0.8, 0.08); 
+            bgMaterial.uniforms.uGold.value.setHSL(hueVal, 1.0, 0.5);
+        });
+
+        // 背景亮度
+        sliderBgBright.addEventListener('input', (e) => {
+            const val = parseInt(e.target.value);
+            valBgBright.innerText = val; // Display raw value
+            // Map 0-60 to 0-3.0 brightness (approx 20 per 1.0)
+            bgMaterial.uniforms.uBrightness.value = val / 20.0;
+        });
+
+        // 手势灵敏度
+        sliderSensitivity.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            CONFIG.control.sensitivity = val;
+            valSensitivity.innerText = val.toFixed(1) + 'x';
+        });
+
+        // 辅助对象
+        const updateDummy = new THREE.Object3D(); 
+
+        // 重新计算相框位置的函数 (被 倾角 和 随机分布 共用)
+        function updateFramePositions() {
+            morphObjects.forEach(obj => {
+                if (obj.type === 'frame') {
+                    const { mesh } = obj; 
+                    const userData = mesh.userData; 
+                    const { baseAngle, baseRadius, baseY, randomMod } = userData;
+                    
+                    if (baseAngle !== undefined) {
+                        // 1. 计算新的位置 (包含 Jitter)
+                        const jitterAmount = CONFIG.control.frameJitter; // 0-1
+                        
+                        const newAngle = baseAngle + randomMod.angle * jitterAmount;
+                        const newY = baseY + randomMod.y * jitterAmount;
+                        
+                        // 转回笛卡尔坐标
+                        const newX = Math.cos(newAngle) * baseRadius;
+                        const newZ = Math.sin(newAngle) * baseRadius;
+                        
+                        // 更新目标位置
+                        userData.treePos.set(newX, newY, newZ);
+
+                        // 2. 计算新的旋转 (包含 Tilt)
+                        updateDummy.position.set(newX, newY, newZ);
+                        updateDummy.lookAt(0, newY, 0); 
+                        updateDummy.rotateY(Math.PI); 
+                        updateDummy.rotateX(CONFIG.control.tiltAngleRad); 
+                        
+                        userData.treeRot.copy(updateDummy.quaternion);
+                    }
+                }
+            });
+        }
+
+        // 随机模式核心函数
+        function randomizeFrames() {
+            morphObjects.forEach(obj => {
+                if (obj.type === 'frame') {
+                    // 为该相框重新生成一个随机位置索引
+                    const newIdx = Math.floor(Math.random() * CONFIG.tree.particleCount);
+                    
+                    // 基于新索引计算基准位置
+                    const basePosData = getTreePosition(newIdx, CONFIG.tree.particleCount, CONFIG.tree.height, CONFIG.tree.radius + 2.5, -CONFIG.tree.height/2 + 5);
+                    
+                    // 更新 userData 中的基准数据
+                    const userData = obj.mesh.userData;
+                    userData.baseAngle = basePosData.angle;
+                    userData.baseRadius = basePosData.radius;
+                    userData.baseY = basePosData.y;
+                }
+            });
+            // 调用统一更新函数，应用当前的倾角和 jitter 设置
+            updateFramePositions();
+        }
+
+        // 照片倾角
+        sliderTilt.addEventListener('input', (e) => {
+            const deg = parseInt(e.target.value);
+            valTilt.innerText = deg + '°';
+            CONFIG.control.tiltAngleRad = deg * Math.PI / 180;
+            updateFramePositions();
+        });
+
+        // 照片分布随机 (Jitter)
+        sliderJitter.addEventListener('input', (e) => {
+            const percent = parseInt(e.target.value);
+            valJitter.innerText = percent + '%';
+            CONFIG.control.frameJitter = percent / 100;
+            updateFramePositions();
+        });
+
+
+        // ==========================================
+        // 7. Animation
+        // ==========================================
+        const dummyObj = new THREE.Object3D(); 
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            STATE.morph += (STATE.targetMorph - STATE.morph) * CONFIG.animation.lerpSpeed;
+            const time = Date.now() * 0.001;
+            
+            bgMaterial.uniforms.uTime.value = time;
+            
+            morphObjects.forEach(obj => {
+                const { mesh, type } = obj;
+                const { treePos, scatterPos, treeRot, scatterRot } = mesh.userData;
+
+                mesh.position.lerpVectors(scatterPos, treePos, STATE.morph);
+
+                if (type === 'frame') {
+                    mesh.quaternion.slerpQuaternions(scatterRot, treeRot, STATE.morph);
+                } 
+                else if (type === 'ornament' || type === 'needle') {
+                    // Needles & Ornaments - no rotation change in tree mode for static look
+                    // Scatter mode rotation is handled by interpolation to scatterRot if we had one, 
+                    // but we simplify to static base rotation.
+                    if(STATE.morph > 0.9) {
+                         // Static in tree mode
+                    } else {
+                         // Spin in scatter mode
+                         mesh.rotation.x += 0.02;
+                         mesh.rotation.y += 0.02;
+                    }
+                    
+                    // For needles, interpolate to tree orientation
+                    if (type === 'needle') {
+                         // We want them to align with treeRot when morph=1
+                         // And spin freely when morph=0
+                         // Simple hack: set rotation directly when scattering
+                         if (STATE.morph > 0.1) {
+                             mesh.quaternion.slerp(mesh.userData.treeRot, STATE.morph);
+                         }
+                    }
+                }
+            });
+
+            if (STATE.morph > 0.8) {
+                scene.rotation.y += 0.002;
+            } else {
+                scene.rotation.y += 0.0005;
+                scene.rotation.x = Math.sin(time * 0.5) * 0.05;
+            }
+
+            // --- 修改后的摄像机逻辑 (含深度检测与惯性) ---
+            if (STATE.morph < 0.5) {
+                // 1. 如果检测到手部，应用力让摄像机跟随手势
+                if (STATE.handDetected) {
+                    // [修改] 使用 CONFIG 中定义的限制范围，减小镜头移动幅度，聚焦照片
+                    const targetCamX = -STATE.handPosition.x * CONFIG.control.camRangeX * CONFIG.control.sensitivity; 
+                    const targetCamY = -STATE.handPosition.y * CONFIG.control.camRangeY * CONFIG.control.sensitivity + 15;
+                    
+                    const zoomFactor = (STATE.handScale - 0.15) * 200 * CONFIG.control.sensitivity; 
+                    let targetCamZ = 50 - zoomFactor;
+                    targetCamZ = Math.max(20, Math.min(80, targetCamZ));
+
+                    const newX = camera.position.x + (targetCamX - camera.position.x) * 0.05;
+                    const newY = camera.position.y + (targetCamY - camera.position.y) * 0.05;
+                    const newZ = camera.position.z + (targetCamZ - camera.position.z) * 0.05;
+                    
+                    // 记录速度 (delta)
+                    STATE.camVelocity.x = newX - camera.position.x;
+                    STATE.camVelocity.y = newY - camera.position.y;
+                    STATE.camVelocity.z = newZ - camera.position.z;
+                    
+                    camera.position.set(newX, newY, newZ);
+                } 
+                // 2. 如果手消失了，应用惯性
+                else {
+                    // 应用当前速度
+                    camera.position.x += STATE.camVelocity.x;
+                    camera.position.y += STATE.camVelocity.y;
+                    camera.position.z += STATE.camVelocity.z;
+                    
+                    // 速度衰减 (阻尼) - 逐渐变慢停下
+                    STATE.camVelocity.x *= 0.95;
+                    STATE.camVelocity.y *= 0.95;
+                    STATE.camVelocity.z *= 0.95;
+                }
+                
+                // 始终看向中心
+                camera.lookAt(0, 5, 0);
+            } else {
+                // 聚合模式：强制复位逻辑覆盖惯性
+                camera.position.x += (0 - camera.position.x) * 0.05;
+                camera.position.y += (15 - camera.position.y) * 0.05;
+                camera.position.z += (50 - camera.position.z) * 0.05;
+                camera.lookAt(0, 5, 0);
+                
+                // 重置速度
+                STATE.camVelocity.x = 0;
+                STATE.camVelocity.y = 0;
+                STATE.camVelocity.z = 0;
+            }
+
+            composer.render();
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+            bgMaterial.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>
